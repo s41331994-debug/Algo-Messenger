@@ -188,7 +188,8 @@
   const SUPABASE_URL = 'https://cwdqrwcolvnmqxqqyec.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3ZHFyd2NvbHZudm1xeHFxeWVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMzA5MDcsImV4cCI6MjEwMzYwNjkwN30.AJlR3xL-Zy7jcdwOqrCkxiD0zgiyLoxGLXwDht8GEOg';
   
-  const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  // PERBAIKAN: Penamaan variabel diubah menjadi supabaseClient
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   // STATE APLIKASI
   let currentUser = null;
@@ -203,6 +204,7 @@
     t.innerText = msg; t.classList.add('show');
     setTimeout(() => t.classList.remove('show'), 3000);
   }
+  
   function toggleAuth() {
     const l = document.getElementById('loginForm');
     const r = document.getElementById('regForm');
@@ -212,7 +214,7 @@
 
   // CEK SESI LOGIN SAAT MUAT
   window.onload = async () => {
-    const { data: { session } } = await supabase.auth.getSession();
+    const { data: { session } } = await supabaseClient.auth.getSession();
     if(session) {
       await loadUserData(session.user.id);
     }
@@ -232,7 +234,7 @@
 
     alert('Mencoba mendaftar... Mohon tunggu sebentar.');
     
-    const { data, error } = await supabase.auth.signUp({
+    const { data, error } = await supabaseClient.auth.signUp({
       email: email, 
       password: pass,
       options: { data: { nama: name, mata_pelajaran: subj } }
@@ -243,7 +245,7 @@
       return;
     }
     
-    alert('Berhasil mendaftar! Silakan masuk.');
+    alert('Berhasil mendaftar! Silakan klik Masuk.');
     toggleAuth();
   }
 
@@ -253,7 +255,7 @@
     if(!email || !pass) return alert('Email dan password wajib diisi');
 
     alert('Mencoba masuk...');
-    const { data, error } = await supabase.auth.signInWithPassword({ email: email, password: pass });
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ email: email, password: pass });
     
     if(error) {
       alert("GAGAL MASUK:\n" + error.message);
@@ -264,7 +266,7 @@
   }
 
   async function logout() {
-    await supabase.auth.signOut();
+    await supabaseClient.auth.signOut();
     location.reload(); 
   }
 
@@ -272,7 +274,7 @@
   // MEMUAT DATA APLIKASI
   // ==========================================
   async function loadUserData(userId) {
-    const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
+    const { data, error } = await supabaseClient.from('profiles').select('*').eq('id', userId).single();
     
     if(error) {
       alert("GAGAL MEMUAT DATA PROFIL:\n" + error.message + "\n\nPastikan Anda sudah menjalankan Script SQL Trigger di Supabase!");
@@ -284,7 +286,7 @@
     document.getElementById('app').style.display = 'block';
     
     // Set status online
-    await supabase.from('profiles').update({ status: 'Online' }).eq('id', userId);
+    await supabaseClient.from('profiles').update({ status: 'Online' }).eq('id', userId);
     
     updateUIProfile();
     await loadContacts();
@@ -300,7 +302,7 @@
   }
 
   async function loadContacts() {
-    const { data, error } = await supabase.from('profiles').select('*').neq('id', currentUser.id);
+    const { data, error } = await supabaseClient.from('profiles').select('*').neq('id', currentUser.id);
     if(!error) { allProfiles = data; renderContacts(allProfiles); }
   }
 
@@ -344,7 +346,7 @@
     document.getElementById('chatAvatar').src = contact.avatar || '';
 
     // Ambil histori pesan
-    const { data, error } = await supabase
+    const { data, error } = await supabaseClient
       .from('messages')
       .select('*')
       .or(`and(sender_id.eq.${currentUser.id},receiver_id.eq.${contact.id}),and(sender_id.eq.${contact.id},receiver_id.eq.${currentUser.id})`)
@@ -387,7 +389,7 @@
   // SUBSCRIPTION REALTIME WEB-SOCKETS
   function subscribeRealtime() {
     if(realtimeChannel) return;
-    realtimeChannel = supabase.channel('public:messages')
+    realtimeChannel = supabaseClient.channel('public:messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
         const msg = payload.new;
         if (currentContact && (
@@ -430,17 +432,17 @@
       showToast('Mengunggah gambar...');
       const fileExt = selectedFile.name.split('.').pop();
       const fileName = `${Date.now()}.${fileExt}`;
-      const { data, error } = await supabase.storage.from('attachments').upload(fileName, selectedFile);
+      const { data, error } = await supabaseClient.storage.from('attachments').upload(fileName, selectedFile);
       
       if(!error) {
-        const { data: publicURL } = supabase.storage.from('attachments').getPublicUrl(fileName);
+        const { data: publicURL } = supabaseClient.storage.from('attachments').getPublicUrl(fileName);
         attachmentUrl = publicURL.publicUrl;
         type = 'IMAGE';
       }
       clearAttachment();
     }
 
-    const { error } = await supabase.from('messages').insert([{
+    const { error } = await supabaseClient.from('messages').insert([{
       sender_id: currentUser.id,
       receiver_id: currentContact.id,
       message_text: text,
@@ -475,14 +477,14 @@
     showToast('Menyimpan profil...');
     if(newAvatarFile) {
       const fileName = `${currentUser.id}_${Date.now()}`;
-      const { error } = await supabase.storage.from('avatars').upload(fileName, newAvatarFile, { upsert: true });
+      const { error } = await supabaseClient.storage.from('avatars').upload(fileName, newAvatarFile, { upsert: true });
       if(!error) {
-        const { data: publicURL } = supabase.storage.from('avatars').getPublicUrl(fileName);
+        const { data: publicURL } = supabaseClient.storage.from('avatars').getPublicUrl(fileName);
         avatarUrl = publicURL.publicUrl;
       }
     }
 
-    const { error } = await supabase.from('profiles').update({ 
+    const { error } = await supabaseClient.from('profiles').update({ 
       mata_pelajaran: subj, 
       avatar: avatarUrl 
     }).eq('id', currentUser.id);
@@ -498,7 +500,7 @@
 
   window.addEventListener('beforeunload', () => {
     if(currentUser) {
-      navigator.sendBeacon(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${currentUser.id}`, JSON.stringify({status: 'Offline'}));
+      supabaseClient.from('profiles').update({ status: 'Offline' }).eq('id', currentUser.id);
     }
   });
 </script>
