@@ -95,20 +95,18 @@
 <div id="authScreen" class="overlay">
   <div class="card" id="loginForm">
     <h2>Masuk Messenger</h2>
-    <input type="email" id="logEmail" class="input-field" placeholder="Email">
-    <input type="password" id="logPass" class="input-field" placeholder="Password">
+    <input type="password" id="logPin" class="input-field" placeholder="Masukkan PIN Rahasia (Angka)" inputmode="numeric">
     <button class="btn-primary" onclick="login()">Masuk</button>
-    <div class="switch-mode" onclick="toggleAuth()">Belum punya akun? Daftar</div>
+    <div class="switch-mode" onclick="toggleAuth()">Belum punya akun? Daftar di sini</div>
   </div>
   
   <div class="card" id="regForm" style="display: none;">
     <h2>Daftar Akun Guru</h2>
     <input type="text" id="regName" class="input-field" placeholder="Nama Lengkap">
     <input type="text" id="regSubject" class="input-field" placeholder="Mata Pelajaran">
-    <input type="email" id="regEmail" class="input-field" placeholder="Email">
-    <input type="password" id="regPass" class="input-field" placeholder="Password (Min 6 Karakter)">
+    <input type="password" id="regPin" class="input-field" placeholder="Buat PIN Rahasia (Min 6 Karakter)" inputmode="numeric">
     <button class="btn-primary" onclick="register()">Daftar</button>
-    <div class="switch-mode" onclick="toggleAuth()">Sudah punya akun? Masuk</div>
+    <div class="switch-mode" onclick="toggleAuth()">Sudah punya akun? Masuk di sini</div>
   </div>
 </div>
 
@@ -183,7 +181,7 @@
 
 <script>
   // ==========================================
-  // KONFIGURASI SUPABASE 
+  // KONFIGURASI SUPABASE (DIPERBARUI DENGAN KEY BARU)
   // ==========================================
   const SUPABASE_URL = 'https://cwdqrwcolvnmqxqqyec.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_GTsvlb2L-xdouEEYhvWQrA_144u3Kqp';
@@ -220,25 +218,26 @@
   }
 
   // ==========================================
-  // AUTENTIKASI (LOGIN & REGISTER) - VERSI CEPAT
+  // AUTENTIKASI MENGGUNAKAN PIN (TANPA EMAIL)
   // ==========================================
   async function register() {
-    const name = document.getElementById('regName').value;
-    const subj = document.getElementById('regSubject').value;
-    const email = document.getElementById('regEmail').value;
-    const pass = document.getElementById('regPass').value;
+    const name = document.getElementById('regName').value.trim();
+    const subj = document.getElementById('regSubject').value.trim();
+    const pin = document.getElementById('regPin').value.trim();
     const btn = document.querySelector('#regForm .btn-primary');
     
-    if(!name || !email || !pass) return alert('Isi data nama, email, dan password dengan lengkap!');
-    if(pass.length < 6) return alert('Password minimal harus 6 karakter!');
+    if(!name || !pin) return alert('Isi Nama Lengkap dan PIN Rahasia Anda!');
+    if(pin.length < 6) return alert('PIN minimal harus 6 karakter/angka!');
+
+    const fakeEmail = `guru_${pin}@alghozali.internal`;
 
     btn.innerText = "Memproses...";
     btn.disabled = true;
     btn.style.opacity = "0.7";
     
     const { data, error } = await supabaseClient.auth.signUp({
-      email: email, 
-      password: pass,
+      email: fakeEmail, 
+      password: pin,
       options: { data: { nama: name, mata_pelajaran: subj } }
     });
     
@@ -247,33 +246,37 @@
     btn.style.opacity = "1";
 
     if(error) {
-      alert("GAGAL DAFTAR:\n" + error.message);
+      alert("GAGAL MENDAFTAR:\n" + error.message);
       return;
     }
     
-    alert('Berhasil mendaftar! Silakan masuk.');
+    alert('Pendaftaran Berhasil! Silakan masuk menggunakan PIN Anda.');
     toggleAuth();
   }
 
   async function login() {
-    const email = document.getElementById('logEmail').value;
-    const pass = document.getElementById('logPass').value;
+    const pin = document.getElementById('logPin').value.trim();
     const btn = document.querySelector('#loginForm .btn-primary');
 
-    if(!email || !pass) return alert('Email dan password wajib diisi');
+    if(!pin) return alert('Masukkan PIN Rahasia Anda');
+
+    const fakeEmail = `guru_${pin}@alghozali.internal`;
 
     btn.innerText = "Memproses...";
     btn.disabled = true;
     btn.style.opacity = "0.7";
 
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ email: email, password: pass });
+    const { data, error } = await supabaseClient.auth.signInWithPassword({ 
+      email: fakeEmail, 
+      password: pin 
+    });
     
     btn.innerText = "Masuk";
     btn.disabled = false;
     btn.style.opacity = "1";
 
     if(error) {
-      alert("GAGAL MASUK:\n" + error.message);
+      alert("GAGAL MASUK:\nPIN yang Anda masukkan salah atau belum terdaftar.");
       return;
     }
     
@@ -292,7 +295,7 @@
     const { data, error } = await supabaseClient.from('profiles').select('*').eq('id', userId).single();
     
     if(error) {
-      alert("GAGAL MEMUAT DATA PROFIL:\n" + error.message + "\n\nPastikan Anda sudah menjalankan Script SQL Trigger di Supabase!");
+      alert("GAGAL MEMUAT DATA PROFIL:\n" + error.message);
       return;
     }
     
@@ -424,7 +427,7 @@
 
   function clearAttachment() {
     selectedFile = null;
-    document.getElementById('fileInput').value = '';
+    document.getElementById('imageInput').value = '';
     document.getElementById('attachmentPreview').style.display = 'none';
   }
 
