@@ -88,7 +88,6 @@
 </head>
 <body>
 
-<!-- NOTIFIKASI -->
 <div id="toast" class="toast">Notifikasi</div>
 
 <!-- SCREEN LOGIN/REGISTER -->
@@ -113,7 +112,6 @@
 <!-- MAIN APP -->
 <div id="app">
   <div class="container">
-    <!-- Sidebar Kiri -->
     <div class="sidebar">
       <div class="header">
         <div class="profile-trigger" onclick="openProfile()">
@@ -125,12 +123,9 @@
       <div class="search-bar">
         <input type="text" placeholder="Cari guru..." oninput="filterContacts(this.value)">
       </div>
-      <div class="contact-list" id="contactList">
-        <!-- Daftar kontak render di sini -->
-      </div>
+      <div class="contact-list" id="contactList"></div>
     </div>
 
-    <!-- Area Chat -->
     <div class="chat-area">
       <div class="chat-header">
         <button class="back-btn" onclick="closeChat()">←</button>
@@ -148,7 +143,6 @@
         </div>
       </div>
       
-      <!-- Preview Gambar -->
       <div id="attachmentPreview">
         <button onclick="clearAttachment()">×</button>
         <img id="previewImg" src="">
@@ -181,21 +175,19 @@
 
 <script>
   // ==========================================
-  // KONFIGURASI SUPABASE (DIPERBARUI DENGAN KEY BARU)
+  // KONFIGURASI SUPABASE 
   // ==========================================
   const SUPABASE_URL = 'https://cwdqrwcolvnmqxqqyec.supabase.co';
   const SUPABASE_KEY = 'sb_publishable_GTsvlb2L-xdouEEYhvWQrA_144u3Kqp';
   
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
-  // STATE APLIKASI
   let currentUser = null;
   let allProfiles = [];
   let currentContact = null;
   let selectedFile = null;
   let realtimeChannel = null;
 
-  // UTILS UI
   function showToast(msg) {
     const t = document.getElementById('toast');
     t.innerText = msg; t.classList.add('show');
@@ -209,16 +201,17 @@
     else { l.style.display = 'none'; r.style.display = 'block'; }
   }
 
-  // CEK SESI LOGIN SAAT MUAT
   window.onload = async () => {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    if(session) {
-      await loadUserData(session.user.id);
+    try {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if(session) { await loadUserData(session.user.id); }
+    } catch(err) {
+      console.error("Gagal mengecek sesi:", err);
     }
   }
 
   // ==========================================
-  // AUTENTIKASI MENGGUNAKAN PIN (TANPA EMAIL)
+  // AUTENTIKASI DENGAN TRY...CATCH (ANTI MACET)
   // ==========================================
   async function register() {
     const name = document.getElementById('regName').value.trim();
@@ -235,23 +228,31 @@
     btn.disabled = true;
     btn.style.opacity = "0.7";
     
-    const { data, error } = await supabaseClient.auth.signUp({
-      email: fakeEmail, 
-      password: pin,
-      options: { data: { nama: name, mata_pelajaran: subj } }
-    });
-    
-    btn.innerText = "Daftar";
-    btn.disabled = false;
-    btn.style.opacity = "1";
+    try {
+      const { data, error } = await supabaseClient.auth.signUp({
+        email: fakeEmail, 
+        password: pin,
+        options: { data: { nama: name, mata_pelajaran: subj } }
+      });
+      
+      btn.innerText = "Daftar";
+      btn.disabled = false;
+      btn.style.opacity = "1";
 
-    if(error) {
-      alert("GAGAL MENDAFTAR:\n" + error.message);
-      return;
+      if(error) {
+        alert("GAGAL MENDAFTAR:\n" + error.message);
+        return;
+      }
+      
+      alert('Pendaftaran Berhasil! Silakan masuk menggunakan PIN Anda.');
+      toggleAuth();
+
+    } catch (err) {
+      btn.innerText = "Daftar";
+      btn.disabled = false;
+      btn.style.opacity = "1";
+      alert("TERJADI ERROR JARINGAN (Fetch Gagal):\nBrowser memblokir koneksi. Pastikan Anda membuka aplikasi ini lewat link Vercel, bukan dari file komputer langsung.");
     }
-    
-    alert('Pendaftaran Berhasil! Silakan masuk menggunakan PIN Anda.');
-    toggleAuth();
   }
 
   async function login() {
@@ -266,21 +267,28 @@
     btn.disabled = true;
     btn.style.opacity = "0.7";
 
-    const { data, error } = await supabaseClient.auth.signInWithPassword({ 
-      email: fakeEmail, 
-      password: pin 
-    });
-    
-    btn.innerText = "Masuk";
-    btn.disabled = false;
-    btn.style.opacity = "1";
+    try {
+      const { data, error } = await supabaseClient.auth.signInWithPassword({ 
+        email: fakeEmail, 
+        password: pin 
+      });
+      
+      btn.innerText = "Masuk";
+      btn.disabled = false;
+      btn.style.opacity = "1";
 
-    if(error) {
-      alert("GAGAL MASUK:\nPIN yang Anda masukkan salah atau belum terdaftar.");
-      return;
+      if(error) {
+        alert("GAGAL MASUK:\nPIN yang Anda masukkan salah atau belum terdaftar.");
+        return;
+      }
+      
+      await loadUserData(data.user.id);
+    } catch (err) {
+      btn.innerText = "Masuk";
+      btn.disabled = false;
+      btn.style.opacity = "1";
+      alert("TERJADI ERROR JARINGAN (Fetch Gagal):\nBrowser memblokir koneksi. Pastikan Anda membuka aplikasi ini lewat link Vercel, bukan dari file komputer langsung.");
     }
-    
-    await loadUserData(data.user.id);
   }
 
   async function logout() {
@@ -292,22 +300,26 @@
   // MEMUAT DATA APLIKASI
   // ==========================================
   async function loadUserData(userId) {
-    const { data, error } = await supabaseClient.from('profiles').select('*').eq('id', userId).single();
-    
-    if(error) {
-      alert("GAGAL MEMUAT DATA PROFIL:\n" + error.message);
-      return;
+    try {
+      const { data, error } = await supabaseClient.from('profiles').select('*').eq('id', userId).single();
+      
+      if(error) {
+        alert("GAGAL MEMUAT PROFIL:\nDatabase error, periksa SQL Anda.");
+        return;
+      }
+      
+      currentUser = data;
+      document.getElementById('authScreen').style.display = 'none';
+      document.getElementById('app').style.display = 'block';
+      
+      await supabaseClient.from('profiles').update({ status: 'Online' }).eq('id', userId);
+      
+      updateUIProfile();
+      await loadContacts();
+      subscribeRealtime();
+    } catch(err) {
+      alert("KONEKSI TERPUTUS:\nGagal memuat data dari Supabase.");
     }
-    
-    currentUser = data;
-    document.getElementById('authScreen').style.display = 'none';
-    document.getElementById('app').style.display = 'block';
-    
-    await supabaseClient.from('profiles').update({ status: 'Online' }).eq('id', userId);
-    
-    updateUIProfile();
-    await loadContacts();
-    subscribeRealtime();
   }
 
   function updateUIProfile() {
@@ -349,7 +361,7 @@
   }
 
   // ==========================================
-  // FITUR OBROLAN (MESSAGING & REALTIME)
+  // FITUR OBROLAN
   // ==========================================
   async function openChat(contact) {
     currentContact = contact;
@@ -427,7 +439,7 @@
 
   function clearAttachment() {
     selectedFile = null;
-    document.getElementById('imageInput').value = '';
+    document.getElementById('fileInput').value = '';
     document.getElementById('attachmentPreview').style.display = 'none';
   }
 
