@@ -188,7 +188,6 @@
   const SUPABASE_URL = 'https://cwdqrwcolvnmqxqqyec.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3ZHFyd2NvbHZudm1xeHFxeWVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMzA5MDcsImV4cCI6MjEwMzYwNjkwN30.AJlR3xL-Zy7jcdwOqrCkxiD0zgiyLoxGLXwDht8GEOg';
   
-  // PERBAIKAN: Penamaan variabel diubah menjadi supabaseClient
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   // STATE APLIKASI
@@ -221,18 +220,21 @@
   }
 
   // ==========================================
-  // AUTENTIKASI (LOGIN & REGISTER)
+  // AUTENTIKASI (LOGIN & REGISTER) - VERSI CEPAT
   // ==========================================
   async function register() {
     const name = document.getElementById('regName').value;
     const subj = document.getElementById('regSubject').value;
     const email = document.getElementById('regEmail').value;
     const pass = document.getElementById('regPass').value;
+    const btn = document.querySelector('#regForm .btn-primary');
     
     if(!name || !email || !pass) return alert('Isi data nama, email, dan password dengan lengkap!');
     if(pass.length < 6) return alert('Password minimal harus 6 karakter!');
 
-    alert('Mencoba mendaftar... Mohon tunggu sebentar.');
+    btn.innerText = "Memproses...";
+    btn.disabled = true;
+    btn.style.opacity = "0.7";
     
     const { data, error } = await supabaseClient.auth.signUp({
       email: email, 
@@ -240,23 +242,36 @@
       options: { data: { nama: name, mata_pelajaran: subj } }
     });
     
+    btn.innerText = "Daftar";
+    btn.disabled = false;
+    btn.style.opacity = "1";
+
     if(error) {
       alert("GAGAL DAFTAR:\n" + error.message);
       return;
     }
     
-    alert('Berhasil mendaftar! Silakan klik Masuk.');
+    alert('Berhasil mendaftar! Silakan masuk.');
     toggleAuth();
   }
 
   async function login() {
     const email = document.getElementById('logEmail').value;
     const pass = document.getElementById('logPass').value;
+    const btn = document.querySelector('#loginForm .btn-primary');
+
     if(!email || !pass) return alert('Email dan password wajib diisi');
 
-    alert('Mencoba masuk...');
+    btn.innerText = "Memproses...";
+    btn.disabled = true;
+    btn.style.opacity = "0.7";
+
     const { data, error } = await supabaseClient.auth.signInWithPassword({ email: email, password: pass });
     
+    btn.innerText = "Masuk";
+    btn.disabled = false;
+    btn.style.opacity = "1";
+
     if(error) {
       alert("GAGAL MASUK:\n" + error.message);
       return;
@@ -285,7 +300,6 @@
     document.getElementById('authScreen').style.display = 'none';
     document.getElementById('app').style.display = 'block';
     
-    // Set status online
     await supabaseClient.from('profiles').update({ status: 'Online' }).eq('id', userId);
     
     updateUIProfile();
@@ -345,7 +359,6 @@
     document.getElementById('chatAvatar').style.display = 'block';
     document.getElementById('chatAvatar').src = contact.avatar || '';
 
-    // Ambil histori pesan
     const { data, error } = await supabaseClient
       .from('messages')
       .select('*')
@@ -386,7 +399,6 @@
     box.scrollTop = box.scrollHeight;
   }
 
-  // SUBSCRIPTION REALTIME WEB-SOCKETS
   function subscribeRealtime() {
     if(realtimeChannel) return;
     realtimeChannel = supabaseClient.channel('public:messages')
@@ -402,9 +414,6 @@
       .subscribe();
   }
 
-  // ==========================================
-  // FILE & MENGIRIM PESAN
-  // ==========================================
   function handleFileSelect(input) {
     const file = input.files[0];
     if(!file) return;
@@ -453,9 +462,6 @@
     if(error) showToast('Gagal mengirim pesan');
   }
 
-  // ==========================================
-  // MODAL PROFIL & UPLOAD AVATAR
-  // ==========================================
   function openProfile() {
     document.getElementById('profileModal').classList.add('active');
     document.getElementById('profSubject').value = currentUser.mata_pelajaran || '';
