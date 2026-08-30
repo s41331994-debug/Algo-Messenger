@@ -183,9 +183,9 @@
 
 <script>
   // ==========================================
-  // KONFIGURASI SUPABASE (GANTI DENGAN MILIK ANDA)
+  // KONFIGURASI SUPABASE 
   // ==========================================
-  const SUPABASE_URL = 'https://cwdqrwcolvnvmqxqqyec.supabase.co';
+  const SUPABASE_URL = 'https://cwdqrwcolvnmqxqqyec.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN3ZHFyd2NvbHZudm1xeHFxeWVjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODgwMzA5MDcsImV4cCI6MjEwMzYwNjkwN30.AJlR3xL-Zy7jcdwOqrCkxiD0zgiyLoxGLXwDht8GEOg';
   
   const supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -226,50 +226,64 @@
     const subj = document.getElementById('regSubject').value;
     const email = document.getElementById('regEmail').value;
     const pass = document.getElementById('regPass').value;
-    if(!name || !email || !pass) return showToast('Isi data dengan lengkap!');
+    
+    if(!name || !email || !pass) return alert('Isi data nama, email, dan password dengan lengkap!');
+    if(pass.length < 6) return alert('Password minimal harus 6 karakter!');
 
-    showToast('Mendaftar...');
-    // Register ke Supabase Auth, kirim metadata agar Trigger SQL menangkapnya
+    alert('Mencoba mendaftar... Mohon tunggu sebentar.');
+    
     const { data, error } = await supabase.auth.signUp({
-      email, password,
+      email: email, 
+      password: pass,
       options: { data: { nama: name, mata_pelajaran: subj } }
     });
     
-    if(error) return showToast(error.message);
-    showToast('Berhasil mendaftar! Silakan login.');
+    if(error) {
+      alert("GAGAL DAFTAR:\n" + error.message);
+      return;
+    }
+    
+    alert('Berhasil mendaftar! Silakan masuk.');
     toggleAuth();
   }
 
   async function login() {
     const email = document.getElementById('logEmail').value;
     const pass = document.getElementById('logPass').value;
-    if(!email || !pass) return showToast('Email dan password wajib diisi');
+    if(!email || !pass) return alert('Email dan password wajib diisi');
 
-    showToast('Masuk...');
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password: pass });
-    if(error) return showToast(error.message);
+    alert('Mencoba masuk...');
+    const { data, error } = await supabase.auth.signInWithPassword({ email: email, password: pass });
+    
+    if(error) {
+      alert("GAGAL MASUK:\n" + error.message);
+      return;
+    }
     
     await loadUserData(data.user.id);
   }
 
   async function logout() {
     await supabase.auth.signOut();
-    location.reload(); // Muat ulang halaman
+    location.reload(); 
   }
 
   // ==========================================
   // MEMUAT DATA APLIKASI
   // ==========================================
   async function loadUserData(userId) {
-    // Ambil data profil dari tabel profiles
     const { data, error } = await supabase.from('profiles').select('*').eq('id', userId).single();
-    if(error) return showToast('Gagal memuat profil');
+    
+    if(error) {
+      alert("GAGAL MEMUAT DATA PROFIL:\n" + error.message + "\n\nPastikan Anda sudah menjalankan Script SQL Trigger di Supabase!");
+      return;
+    }
     
     currentUser = data;
     document.getElementById('authScreen').style.display = 'none';
     document.getElementById('app').style.display = 'block';
     
-    // Set status jadi online
+    // Set status online
     await supabase.from('profiles').update({ status: 'Online' }).eq('id', userId);
     
     updateUIProfile();
@@ -341,7 +355,6 @@
     if(data) data.forEach(msg => renderSingleMessage(msg));
     scrollToBottom();
     
-    // Render ulang kontak agar active state berubah
     renderContacts(allProfiles); 
   }
 
@@ -373,11 +386,10 @@
 
   // SUBSCRIPTION REALTIME WEB-SOCKETS
   function subscribeRealtime() {
-    if(realtimeChannel) return; // cegah double subs
+    if(realtimeChannel) return;
     realtimeChannel = supabase.channel('public:messages')
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, payload => {
         const msg = payload.new;
-        // Jika pesan ini antara saya dan kontak yang sedang terbuka, render!
         if (currentContact && (
            (msg.sender_id === currentUser.id && msg.receiver_id === currentContact.id) || 
            (msg.sender_id === currentContact.id && msg.receiver_id === currentUser.id)
@@ -410,11 +422,10 @@
     if(!text && !selectedFile) return;
 
     const inputArea = document.getElementById('msgInput');
-    inputArea.value = ''; // kosongkan input cepat
+    inputArea.value = ''; 
     let attachmentUrl = null;
     let type = 'TEXT';
 
-    // 1. Upload File ke Storage jika ada
     if(selectedFile) {
       showToast('Mengunggah gambar...');
       const fileExt = selectedFile.name.split('.').pop();
@@ -422,7 +433,6 @@
       const { data, error } = await supabase.storage.from('attachments').upload(fileName, selectedFile);
       
       if(!error) {
-        // Ambil URL Publik
         const { data: publicURL } = supabase.storage.from('attachments').getPublicUrl(fileName);
         attachmentUrl = publicURL.publicUrl;
         type = 'IMAGE';
@@ -430,7 +440,6 @@
       clearAttachment();
     }
 
-    // 2. Insert ke tabel Messages
     const { error } = await supabase.from('messages').insert([{
       sender_id: currentUser.id,
       receiver_id: currentContact.id,
@@ -487,10 +496,8 @@
     }
   }
 
-  // Set offline saat tab ditutup
   window.addEventListener('beforeunload', () => {
     if(currentUser) {
-      // API request keep-alive saat ditutup
       navigator.sendBeacon(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${currentUser.id}`, JSON.stringify({status: 'Offline'}));
     }
   });
